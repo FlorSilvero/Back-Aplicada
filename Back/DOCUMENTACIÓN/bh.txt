@@ -1,0 +1,748 @@
+===============================================================================
+📚 LIBRO DE SEGURIDAD COMPLETO
+Sistema de Autenticación y Autorización Avanzado
+===============================================================================
+
+ÍNDICE
+======
+
+1. Introducción al Sistema de Seguridad
+2. Conceptos Fundamentales
+3. Arquitectura del Sistema
+4. Implementación Paso a Paso
+5. Componentes del Sistema
+6. Flujos de Seguridad
+7. Tipos de Ataques y Protecciones
+8. Mejores Prácticas
+9. Troubleshooting
+10. Glosario Técnico
+
+===============================================================================
+1. INTRODUCCIÓN AL SISTEMA DE SEGURIDAD
+===============================================================================
+
+¿Qué es este sistema?
+
+Este es un sistema de seguridad empresarial que va mucho más allá del hashing 
+básico y tokens simples. Es una solución robusta, escalable y profesional que 
+incluye:
+
+- ✅ Autenticación JWT con sesiones persistentes
+- ✅ Autorización basada en roles y permisos
+- ✅ Protección CSRF contra ataques de falsificación
+- ✅ Validación avanzada de entrada de datos
+- ✅ Rate limiting para prevenir abuso
+- ✅ Logging de seguridad completo
+- ✅ Detección de ataques en tiempo real
+
+¿Por qué es mejor que un sistema básico?
+
+Sistema Básico vs Sistema Avanzado:
+
+Sistema Básico:
+- ❌ Solo hash de contraseñas
+- ❌ Sin roles ni permisos
+- ❌ Vulnerable a CSRF
+- ❌ Sin validación de entrada
+- ❌ Sin rate limiting
+- ❌ Sin logs de seguridad
+- ❌ Sin detección de ataques
+
+Sistema Avanzado:
+- ✅ Hash + JWT + Sesiones
+- ✅ Roles + Permisos granulares
+- ✅ Protección CSRF completa
+- ✅ Validación + Sanitización
+- ✅ Rate limiting inteligente
+- ✅ Logging completo
+- ✅ Detección automática
+
+===============================================================================
+2. CONCEPTOS FUNDAMENTALES
+===============================================================================
+
+🔐 Autenticación vs Autorización
+
+Autenticación (Authentication):
+- ¿Qué es?: Verificar que el usuario es quien dice ser
+- Ejemplo: Login con email y contraseña
+- Implementación: JWT tokens + verificación de credenciales
+
+Autorización (Authorization):
+- ¿Qué es?: Determinar qué puede hacer el usuario autenticado
+- Ejemplo: Admin puede crear materiales, usuario normal solo puede ver
+- Implementación: Roles + Permisos + Middleware
+
+🎫 JWT (JSON Web Tokens)
+
+¿Qué es JWT?
+- Definición: Estándar para transmitir información de forma segura
+- Estructura: header.payload.signature
+- Ventajas: Stateless, escalable, seguro
+
+¿Cómo funciona?
+1. Usuario hace login → Servidor verifica credenciales
+2. Servidor genera JWT → Incluye información del usuario
+3. Cliente envía JWT → En cada request
+4. Servidor verifica JWT → Valida identidad y permisos
+
+¿Por qué JWT?
+- ✅ Stateless: No necesita base de datos para verificar
+- ✅ Escalable: Funciona con múltiples servidores
+- ✅ Seguro: Firmado digitalmente
+- ✅ Eficiente: Una sola verificación por request
+
+🛡️ Middleware de Seguridad
+
+¿Qué es middleware?
+- Definición: Código que se ejecuta antes de llegar al controlador
+- Propósito: Filtrar, validar y proteger requests
+- Ejemplo: Verificar JWT antes de procesar request
+
+Tipos de middleware:
+- JwtAuth: Verifica identidad del usuario
+- CheckRole: Verifica permisos del usuario
+- RateLimit: Limita frecuencia de requests
+- CsrfProtection: Protege contra ataques CSRF
+- InputValidation: Valida y sanitiza entrada
+
+===============================================================================
+3. ARQUITECTURA DEL SISTEMA
+===============================================================================
+
+🏗️ Arquitectura General
+
+Cliente → Middleware Stack → Controlador → Servicio → Modelo → Base de Datos
+                ↓
+        Logs de Seguridad
+                ↓
+        Rate Limiting
+                ↓
+        Validación
+
+🔄 Flujo de Request Seguro
+
+1. Cliente envía request
+2. Middleware JwtAuth verifica token
+3. Middleware CheckRole verifica permisos
+4. Middleware RateLimit verifica límites
+5. Middleware InputValidation valida entrada
+6. Controlador procesa request
+7. Respuesta segura al cliente
+
+📊 Base de Datos de Seguridad
+
+Tablas principales:
+- users: Usuarios del sistema
+- user_sessions: Sesiones activas
+- security_logs: Logs de seguridad
+- roles: Roles del sistema
+- permissions: Permisos disponibles
+- model_has_roles: Asignación de roles
+- model_has_permissions: Asignación de permisos
+
+===============================================================================
+4. IMPLEMENTACIÓN PASO A PASO
+===============================================================================
+
+🚀 Fase 1: Autenticación JWT
+
+1.1 Instalar dependencias
+composer require tymon/jwt-auth
+composer require spatie/laravel-permission
+
+1.2 Configurar JWT
+php artisan vendor:publish --provider="Tymon\JWTAuth\Providers\LaravelServiceProvider"
+php artisan jwt:secret
+
+1.3 Crear migraciones
+php artisan make:migration add_role_to_users_table
+php artisan make:migration create_user_sessions_table
+php artisan make:migration create_security_logs_table
+
+1.4 Actualizar modelo User
+class User extends Authenticatable implements JWTSubject
+{
+    use HasRoles;
+    
+    public function getJWTIdentifier() {
+        return $this->getKey();
+    }
+    
+    public function getJWTCustomClaims() {
+        return [
+            'role' => $this->role,
+            'is_active' => $this->is_active,
+        ];
+    }
+}
+
+🛡️ Fase 2: Middleware de Seguridad
+
+2.1 Crear middleware JwtAuth
+class JwtAuth
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $token = $request->header('Authorization');
+        
+        if (!$token) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Token de autorización requerido'
+            ], 401);
+        }
+        
+        try {
+            $user = JWTAuth::parseToken()->authenticate();
+            if (!$user || !$user->is_active) {
+                throw new JWTException('Usuario inactivo');
+            }
+        } catch (JWTException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Token inválido'
+            ], 401);
+        }
+        
+        return $next($request);
+    }
+}
+
+2.2 Crear middleware CheckRole
+class CheckRole
+{
+    public function handle(Request $request, Closure $next, ...$roles): Response
+    {
+        $user = auth()->user();
+        
+        if (!$user || !$user->hasAnyRole($roles)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No tienes permisos para acceder a este recurso'
+            ], 403);
+        }
+        
+        return $next($request);
+    }
+}
+
+2.3 Crear middleware RateLimit
+class RateLimit
+{
+    public function handle(Request $request, Closure $next, $maxAttempts = 60, $decayMinutes = 1): Response
+    {
+        $key = $this->resolveRequestSignature($request);
+        $attempts = Cache::get($key, 0);
+        
+        if ($attempts >= $maxAttempts) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Demasiadas solicitudes. Intenta más tarde.'
+            ], 429);
+        }
+        
+        Cache::put($key, $attempts + 1, $decayMinutes * 60);
+        
+        return $next($request);
+    }
+}
+
+🔒 Fase 3: Protección CSRF y Validación
+
+3.1 Crear middleware CsrfProtection
+class CsrfProtection
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        if ($this->shouldApplyCsrf($request)) {
+            if (!$this->verifyCsrfToken($request)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token CSRF inválido'
+                ], 419);
+            }
+        }
+        
+        return $next($request);
+    }
+}
+
+3.2 Crear middleware InputValidation
+class InputValidation
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $this->validateBasicInput($request);
+        $this->detectInjectionAttempts($request);
+        $this->sanitizeInput($request);
+        
+        return $next($request);
+    }
+}
+
+===============================================================================
+5. COMPONENTES DEL SISTEMA
+===============================================================================
+
+🎯 Controlador de Autenticación
+
+AuthController.php
+class AuthController extends Controller
+{
+    public function login(Request $request)
+    {
+        $credentials = $request->only('email', 'password');
+        
+        if (!$token = JWTAuth::attempt($credentials)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Credenciales inválidas'
+            ], 401);
+        }
+        
+        $user = auth()->user();
+        $this->updateUserStats($user);
+        $this->createUserSession($user, $token, $request);
+        
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'user' => $user,
+                'token' => $token,
+                'expires_in' => config('jwt.ttl') * 60
+            ]
+        ]);
+    }
+    
+    public function logout(Request $request)
+    {
+        $user = auth()->user();
+        $this->deactivateUserSession($user, $request);
+        
+        JWTAuth::invalidate(JWTAuth::getToken());
+        
+        return response()->json([
+            'success' => true,
+            'message' => 'Sesión cerrada correctamente'
+        ]);
+    }
+}
+
+📊 Modelos de Seguridad
+
+UserSession.php
+class UserSession extends Model
+{
+    protected $fillable = [
+        'user_id', 'token', 'ip_address', 'user_agent',
+        'expires_at', 'last_activity', 'is_active'
+    ];
+    
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+    
+    public function scopeActive($query)
+    {
+        return $query->where('is_active', true)
+                    ->where('expires_at', '>', now());
+    }
+}
+
+SecurityLog.php
+class SecurityLog extends Model
+{
+    protected $fillable = [
+        'user_id', 'action', 'ip_address', 'user_agent',
+        'details', 'status'
+    ];
+    
+    protected $casts = [
+        'details' => 'array'
+    ];
+    
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+}
+
+🛠️ Utilidades de Seguridad
+
+Funciones de logging:
+private function logSecurityAction($userId, $action, $details = null)
+{
+    SecurityLog::create([
+        'user_id' => $userId,
+        'action' => $action,
+        'ip_address' => request()->ip(),
+        'user_agent' => request()->userAgent(),
+        'details' => $details,
+        'status' => 'success'
+    ]);
+}
+
+Funciones de validación:
+private function detectInjectionAttempts(Request $request)
+{
+    $suspiciousPatterns = [
+        '/union\s+select/i',
+        '/drop\s+table/i',
+        '/<script/i',
+        '/javascript:/i'
+    ];
+    
+    foreach ($request->all() as $key => $value) {
+        if (is_string($value)) {
+            foreach ($suspiciousPatterns as $pattern) {
+                if (preg_match($pattern, $value)) {
+                    $this->logSecurityAction(null, 'injection_attempt', "Campo: {$key}");
+                    abort(400, 'Entrada sospechosa detectada');
+                }
+            }
+        }
+    }
+}
+
+===============================================================================
+6. FLUJOS DE SEGURIDAD
+===============================================================================
+
+🔐 Flujo de Login
+
+1. Usuario envía credenciales
+2. Validar credenciales
+3. ¿Credenciales válidas?
+   - No → Retornar error 401
+   - Sí → Generar JWT
+4. Crear sesión de usuario
+5. Actualizar estadísticas
+6. Log de seguridad
+7. Retornar token al cliente
+
+🛡️ Flujo de Request Protegido
+
+1. Cliente envía request
+2. Middleware JwtAuth
+3. ¿Token válido?
+   - No → Retornar 401
+   - Sí → Middleware CheckRole
+4. ¿Usuario tiene permisos?
+   - No → Retornar 403
+   - Sí → Middleware RateLimit
+5. ¿Dentro del límite?
+   - No → Retornar 429
+   - Sí → Middleware InputValidation
+6. ¿Entrada válida?
+   - No → Retornar 400
+   - Sí → Procesar request
+
+🚨 Flujo de Detección de Ataques
+
+1. Request con datos
+2. InputValidation
+3. Detectar patrones sospechosos
+4. ¿Patrón detectado?
+   - No → Continuar procesamiento
+   - Sí → Log de seguridad
+5. Bloquear request
+6. Retornar error 400
+
+===============================================================================
+7. TIPOS DE ATAQUES Y PROTECCIONES
+===============================================================================
+
+🎯 Ataques CSRF
+
+¿Qué es?
+- Atacante hace que el usuario ejecute acciones no deseadas
+- Ejemplo: Usuario hace clic en enlace que envía POST a /api/materials
+
+Protección:
+// Token CSRF único por sesión
+$token = CsrfProtection::generateToken();
+
+// Verificación en cada request
+if (!$this->verifyCsrfToken($request)) {
+    return response()->json(['error' => 'CSRF token inválido'], 419);
+}
+
+💉 SQL Injection
+
+¿Qué es?
+- Inyección de código SQL malicioso
+- Ejemplo: '; DROP TABLE users; --
+
+Protección:
+$suspiciousPatterns = [
+    '/union\s+select/i',
+    '/drop\s+table/i',
+    '/delete\s+from/i'
+];
+
+foreach ($patterns as $pattern) {
+    if (preg_match($pattern, $input)) {
+        $this->logSecurityAction(null, 'sql_injection_attempt');
+        abort(400, 'Entrada sospechosa detectada');
+    }
+}
+
+🌐 XSS (Cross-Site Scripting)
+
+¿Qué es?
+- Inyección de código JavaScript malicioso
+- Ejemplo: <script>alert('xss')</script>
+
+Protección:
+$suspiciousPatterns = [
+    '/<script/i',
+    '/javascript:/i',
+    '/onload=/i',
+    '/onerror=/i'
+];
+
+// Sanitización
+$value = strip_tags($value);
+$value = htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+
+⚡ Rate Limiting
+
+¿Qué es?
+- Prevenir abuso limitando frecuencia de requests
+- Ejemplo: Máximo 60 requests por minuto
+
+Protección:
+$key = $this->resolveRequestSignature($request);
+$attempts = Cache::get($key, 0);
+
+if ($attempts >= $maxAttempts) {
+    return response()->json(['error' => 'Demasiadas solicitudes'], 429);
+}
+
+Cache::put($key, $attempts + 1, $decayMinutes * 60);
+
+===============================================================================
+8. MEJORES PRÁCTICAS
+===============================================================================
+
+🔐 Seguridad de Contraseñas
+
+Hash seguro:
+// Usar bcrypt (Laravel lo hace automáticamente)
+$password = Hash::make($password);
+
+// Verificar contraseña
+if (Hash::check($password, $user->password)) {
+    // Contraseña correcta
+}
+
+Políticas de contraseñas:
+- Mínimo 8 caracteres
+- Incluir mayúsculas, minúsculas, números
+- No usar contraseñas comunes
+- Cambiar periódicamente
+
+🎫 Manejo de Tokens
+
+Generación segura:
+// JWT con información mínima necesaria
+public function getJWTCustomClaims()
+{
+    return [
+        'role' => $this->role,
+        'is_active' => $this->is_active,
+        // NO incluir información sensible
+    ];
+}
+
+Expiración:
+// Configurar TTL apropiado
+'ttl' => 60, // 1 hora
+'refresh_ttl' => 20160, // 2 semanas
+
+📊 Logging de Seguridad
+
+Eventos importantes a registrar:
+- ✅ Login exitoso/fallido
+- ✅ Logout
+- ✅ Cambio de contraseña
+- ✅ Intentos de ataque
+- ✅ Acceso denegado
+- ✅ Cambios de permisos
+
+Información a incluir:
+SecurityLog::create([
+    'user_id' => $userId,
+    'action' => $action,
+    'ip_address' => request()->ip(),
+    'user_agent' => request()->userAgent(),
+    'details' => $details,
+    'status' => $status
+]);
+
+🛡️ Middleware Stack
+
+Orden correcto:
+Route::middleware([
+    'jwt.auth',           // 1. Verificar identidad
+    'role:admin',         // 2. Verificar permisos
+    'rate.limit:30,1',   // 3. Verificar límites
+    'input.validation',   // 4. Validar entrada
+    'csrf.protection'     // 5. Verificar CSRF
+])->group(function () {
+    // Rutas protegidas
+});
+
+===============================================================================
+9. TROUBLESHOOTING
+===============================================================================
+
+🚨 Problemas Comunes
+
+1. Token JWT inválido
+# Verificar configuración
+php artisan config:cache
+php artisan route:cache
+
+# Verificar secret
+php artisan jwt:secret
+
+2. Middleware no funciona
+# Limpiar cache
+php artisan config:clear
+php artisan route:clear
+php artisan cache:clear
+
+3. Rate limiting muy estricto
+// Ajustar límites en routes/api.php
+Route::middleware(['rate.limit:100,1']) // 100 requests por minuto
+
+4. CSRF token no se genera
+// Verificar sesión
+session()->start();
+$token = CsrfProtection::generateToken();
+
+🔍 Debugging
+
+Verificar logs:
+tail -f storage/logs/laravel.log
+
+Verificar base de datos:
+SELECT * FROM security_logs ORDER BY created_at DESC LIMIT 10;
+SELECT * FROM user_sessions WHERE is_active = 1;
+
+Verificar middleware:
+php artisan route:list --middleware=jwt.auth
+
+===============================================================================
+10. GLOSARIO TÉCNICO
+===============================================================================
+
+🔐 Términos de Autenticación
+
+JWT (JSON Web Token):
+- Estándar para transmitir información de forma segura
+- Formato: header.payload.signature
+- Ventajas: Stateless, escalable, seguro
+
+Bearer Token:
+- Tipo de autenticación HTTP
+- Formato: Authorization: Bearer <token>
+- Usado para APIs REST
+
+Session:
+- Estado de usuario mantenido en servidor
+- Incluye: ID de usuario, IP, user agent, timestamp
+- Usado para tracking y seguridad
+
+🛡️ Términos de Seguridad
+
+CSRF (Cross-Site Request Forgery):
+- Ataque que fuerza al usuario a ejecutar acciones no deseadas
+- Protección: Token único por sesión
+- Implementación: Middleware + verificación
+
+XSS (Cross-Site Scripting):
+- Inyección de código JavaScript malicioso
+- Protección: Sanitización + validación
+- Implementación: strip_tags + htmlspecialchars
+
+SQL Injection:
+- Inyección de código SQL malicioso
+- Protección: Prepared statements + validación
+- Implementación: Detección de patrones
+
+Rate Limiting:
+- Limitación de frecuencia de requests
+- Propósito: Prevenir abuso y DoS
+- Implementación: Cache + contadores
+
+🏗️ Términos de Arquitectura
+
+Middleware:
+- Código que se ejecuta antes del controlador
+- Propósito: Filtrar, validar, proteger requests
+- Ejemplo: Verificar JWT, validar entrada
+
+Role-Based Access Control (RBAC):
+- Sistema de permisos basado en roles
+- Roles: admin, user, guest
+- Permisos: create, read, update, delete
+
+Stateless Authentication:
+- Autenticación sin estado en servidor
+- Ventaja: Escalable, eficiente
+- Implementación: JWT tokens
+
+📊 Términos de Monitoreo
+
+Security Logging:
+- Registro de eventos de seguridad
+- Incluye: Login, logout, ataques, errores
+- Propósito: Auditoría y debugging
+
+Audit Trail:
+- Rastro de auditoría de acciones
+- Incluye: Quién, qué, cuándo, dónde
+- Propósito: Compliance y seguridad
+
+Intrusion Detection:
+- Detección de intentos de intrusión
+- Métodos: Patrones, anomalías, límites
+- Implementación: Middleware + logging
+
+===============================================================================
+CONCLUSIÓN
+===============================================================================
+
+Este sistema de seguridad es profesional, robusto y escalable. Va mucho más 
+allá de un simple hash de contraseñas y tokens básicos. Incluye:
+
+✅ Autenticación completa con JWT y sesiones
+✅ Autorización granular con roles y permisos
+✅ Protección contra ataques comunes
+✅ Monitoreo y logging de seguridad
+✅ Rate limiting para prevenir abuso
+✅ Validación y sanitización de entrada
+
+🚀 Próximos Pasos
+
+1. Estudiar el código línea por línea
+2. Entender cada middleware y su propósito
+3. Practicar implementando en proyectos pequeños
+4. Experimentar con diferentes configuraciones
+5. Aplicar en proyectos reales
+
+📚 Recursos Adicionales
+
+- Laravel Documentation: https://laravel.com/docs
+- JWT.io: https://jwt.io/
+- OWASP Security: https://owasp.org/
+- Spatie Permission: https://spatie.be/docs/laravel-permission
+
+¡Felicidades! Ahora tienes un sistema de seguridad de nivel empresarial que 
+puedes usar en cualquier proyecto! 🎉
+
+===============================================================================

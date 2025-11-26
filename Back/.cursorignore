@@ -1,0 +1,26 @@
+# Laravel / PHP
+vendor/           # dependencias de Composer
+node_modules/     # dependencias de Node (si usas mix o vite)
+storage/framework/cache/
+storage/framework/views/
+storage/logs/
+bootstrap/cache/
+.env              # archivos de configuración de entorno
+.phpunit.result.cache
+
+# Node / JS / frontend
+public/js/
+public/css/
+public/mix-manifest.json
+package-lock.json
+yarn.lock
+
+# Editor / OS
+.DS_Store
+*.swp
+*.vscode/
+.idea/
+
+# Otros temporales
+tmp/
+.cache/
